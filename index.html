@@ -38,6 +38,8 @@
   .att-copy-bar button{padding:10px 16px;border:none;border-radius:6px;background:#16a085;color:#fff;font-weight:700;font-size:.92rem;cursor:pointer}
   .att-copy-bar button:hover{background:#0e8268}
   .att-copy-bar button.copied{background:#7f8c8d}
+  .att-apply{background:#2e86c1!important}
+  .att-apply.applied{background:#27ae60!important}
   .att-reset{padding:8px 14px;border:1px solid #e74c3c;border-radius:6px;background:#fff;color:#e74c3c;font-size:.78rem;font-weight:600;cursor:pointer;margin-left:auto}
   .tab-content{display:none;background:#fff;border-radius:0 0 12px 12px;padding:12px;box-shadow:0 2px 12px rgba(0,0,0,.08)}
   #tab1:checked~.tab-content.content1,#tab2:checked~.tab-content.content2,#tab4:checked~.tab-content.content4,#tab5:checked~.tab-content.content5,#tab6:checked~.tab-content.content6,#tab7:checked~.tab-content.content7{display:block}
@@ -1422,7 +1424,8 @@ function attRender(){
   add.append(input, attButton('', '追加', attAddWalkin)); card.appendChild(add);
   const bar = attEl('div', 'att-copy-bar');
   const copy = attButton('', '📋 LINE用にコピー', () => attCopyLine(copy)); copy.id = 'att-copy-btn';
-  bar.append(copy, attButton('att-reset', 'リセット', attReset)); card.appendChild(bar);
+  const apply = attButton('att-apply', '✅ スケジュールに反映', () => attApplyToSchedule(apply)); apply.id = 'att-apply-btn';
+  bar.append(copy, apply, attButton('att-reset', 'リセット', attReset)); card.appendChild(bar);
   document.getElementById('att-card-container').replaceChildren(card);
 }
 
@@ -1457,6 +1460,42 @@ function attReset(){
   attState[attKey] = { status: {}, walkins: [] };
   attSaveState();
   attRender();
+}
+
+function attApplyToSchedule(btn){
+  const sess = ATT_SESSIONS.find(s => s.key === attKey);
+  if (!sess) return;
+  const cur = attGetCurrent();
+  const present = sess.participants.filter(p => cur.status[p.full] !== 'absent');
+  const absent = sess.participants.filter(p => cur.status[p.full] === 'absent');
+  const walkins = cur.walkins || [];
+  const session = [...document.querySelectorAll('.schedule-session')].find(x => x.dataset.sessionDate === sess.iso_date);
+  const card = session ? session.querySelector('.card') : null;
+  if (!card) { alert('この日程のスケジュール欄が見つかりません'); return; }
+  const box = card.querySelector('.participants-inline');
+  if (box) {
+    const label = box.querySelector('.p-label');
+    box.replaceChildren();
+    if (label) box.appendChild(label);
+    const counts = {};
+    for (const p of present) counts[p.grade] = (counts[p.grade] || 0) + 1;
+    const labelText = Object.keys(counts).sort((a,b)=>Number(b)-Number(a)).map(g => `${g}年${counts[g]}`).join(' ');
+    if (label) label.textContent = `参加者: ${labelText}`;
+    for (const p of present) { const el = document.createElement('span'); el.className = `g${p.grade}`; el.textContent = p.name; box.appendChild(el); }
+    for (const w of walkins) { const el = document.createElement('span'); el.className = 'g0'; el.textContent = `🆕 ${w}`; box.appendChild(el); }
+  }
+  const badge = card.querySelector('.badge');
+  if (badge) badge.textContent = `${present.length + walkins.length}名`;
+  let note = card.querySelector('.att-applied-note');
+  if (!note) { note = document.createElement('div'); note.className = 'att-applied-note'; const venue = card.querySelector('.venue'); if (venue) venue.insertAdjacentElement('afterend', note); }
+  note.textContent = `📝 当日反映済み　出席 ${present.length + walkins.length}名　欠席 ${absent.length}名`;
+  btn.textContent = '✓ 反映済み'; btn.classList.add('applied');
+}
+
+function attApplyAllSaved(){
+  const oldKey = attKey;
+  for (const sess of ATT_SESSIONS) { attKey = sess.key; if (attState[sess.key] && (Object.keys(attState[sess.key].status || {}).length || (attState[sess.key].walkins || []).length)) attApplyToSchedule({textContent:'',classList:{add(){}}}); }
+  attKey = oldKey;
 }
 
 function attCopyLine(btn){
